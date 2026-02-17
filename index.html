@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Tower Game Final v4</title>
+<title>Tower Game Final v5.0</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
 
 <style>
@@ -30,8 +30,31 @@
         z-index: 10;
         text-align: left;
         box-sizing: border-box;
-        max-height: 45vh; /* UIの高さを制限 */
-        overflow-y: auto; /* UI自体もスクロール可に */
+        max-height: 60vh; 
+        overflow-y: auto;
+        transition: max-height 0.3s ease;
+    }
+
+    #ui.minimized {
+        max-height: 60px;
+        overflow: hidden;
+    }
+    
+    .ui-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 5px;
+    }
+
+    #toggleBtn {
+        font-size: 12px;
+        padding: 4px 10px;
+        background-color: #666;
+        color: white;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
     }
 
     /* ▼ キャラ一覧のスタイル */
@@ -77,7 +100,6 @@
         cursor: pointer;
         border: 1px solid white;
     }
-    /* ▲ キャラ一覧ここまで */
 
     canvas {
         display: block;
@@ -110,7 +132,7 @@
     #cropContainer {
         position: relative;
         max-width: 95%;
-        max-height: 55%; /* 画面内に収まるように調整 */
+        max-height: 55%;
         border: 2px solid #fff;
         touch-action: none; 
         overflow: hidden;
@@ -153,36 +175,77 @@
     input[type="range"] { width: 100%; margin: 5px 0; }
     .instruction { font-size: 12px; color: #555; text-align: center; margin-bottom: 5px; }
     hr { margin: 8px 0; border: none; border-top: 1px solid #ddd; }
+
+    /* ▼ 調整パネル用のスタイル */
+    .control-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-top: 5px;
+        background: #eee;
+        padding: 5px;
+        border-radius: 5px;
+    }
+    .control-group {
+        display: flex;
+        align-items: center;
+    }
+    .control-group button {
+        padding: 6px 10px;
+        font-size: 16px;
+        margin: 0 2px;
+        background-color: #FF9800; /* オレンジ */
+    }
+    .icon-btn { font-weight: bold; }
 </style>
 </head>
 <body>
 
 <div id="ui">
-    <div style="display:flex; justify-content:space-between; align-items:center;">
+    <div class="ui-header">
         <div id="score" style="font-weight:bold; font-size:18px;">スコア: 0</div>
-        <div class="instruction">タップで落下</div>
+        <button id="toggleBtn" onclick="toggleUI()">▲ 閉じる</button>
     </div>
-    <hr>
-    
-    <label>1. 画像を追加 (手書き)</label>
-    <input type="file" id="imageLoader" accept="image/*">
-    
-    <div id="imageList">
-        <span style="font-size:12px; color:#999; margin:0 10px;">画像がありません</span>
-    </div>
-    
-    <label>2. サイズ: <span id="sizeVal">1.0</span>倍</label>
-    <input type="range" min="0.1" max="2.0" step="0.1" value="1.0" id="sizeSlider">
 
-    <hr>
-    <label style="text-align:center;">ステージ選択</label>
-    <div class="stage-grid">
-        <button onclick="selectStage(1)" id="btnStage1" class="active">1.台座</button>
-        <button onclick="selectStage(2)" id="btnStage2">2.アーチ</button>
-        <button onclick="selectStage(3)" id="btnStage3">3.波段差</button>
-        <button onclick="selectStage(4)" id="btnStage4">4.シーソー</button>
-        <button onclick="selectStage(5)" id="btnStage5">5.双璧</button>
-        <button onclick="selectStage(6)" id="btnStage6">6.ブランコ</button>
+    <div id="uiControls">
+        <div class="instruction">タップで落下 / メニューで調整</div>
+        <hr>
+
+        <label>1. 落下前の調整</label>
+        <div class="control-row">
+            <div class="control-group">
+                <button onclick="nudgeX(-10)" class="icon-btn">←</button>
+                <button onclick="nudgeX(10)" class="icon-btn">→</button>
+            </div>
+            <span style="font-size:12px; color:#555;">位置 / 回転</span>
+            <div class="control-group">
+                <button onclick="rotateAngle(-45)" class="icon-btn">↺</button>
+                <button onclick="rotateAngle(45)" class="icon-btn">↻</button>
+            </div>
+        </div>
+        <input type="range" id="angleSlider" min="-180" max="180" step="5" value="0">
+        <div style="text-align:center; font-size:11px;">角度: <span id="angleVal">0</span>°</div>
+        <hr>
+        <label>2. 画像を追加 (手書き)</label>
+        <input type="file" id="imageLoader" accept="image/*">
+        
+        <div id="imageList">
+            <span style="font-size:12px; color:#999; margin:0 10px;">画像がありません</span>
+        </div>
+        
+        <label>3. サイズ: <span id="sizeVal">1.0</span>倍</label>
+        <input type="range" min="0.1" max="2.0" step="0.1" value="1.0" id="sizeSlider">
+
+        <hr>
+        <label style="text-align:center;">ステージ選択</label>
+        <div class="stage-grid">
+            <button onclick="selectStage(1)" id="btnStage1" class="active">1.台座</button>
+            <button onclick="selectStage(2)" id="btnStage2">2.アーチ</button>
+            <button onclick="selectStage(3)" id="btnStage3">3.波段差</button>
+            <button onclick="selectStage(4)" id="btnStage4">4.シーソー</button>
+            <button onclick="selectStage(5)" id="btnStage5">5.双璧</button>
+            <button onclick="selectStage(6)" id="btnStage6">6.ブランコ</button>
+        </div>
     </div>
 </div>
 
@@ -218,6 +281,8 @@ let dropX = window.innerWidth / 2;
 
 const SCALE_BASE = 0.6;
 let userScale = 1.0;
+// ▼ 回転用変数
+let currentAngle = 0; 
 
 // 手書きトリミング用変数
 let cropImage = null;
@@ -261,7 +326,7 @@ function initGame() {
     cropCtx = cropCanvas.getContext('2d');
     setupFreehandCropEvents();
     
-    updateImageList(); // 初期表示更新
+    updateImageList();
 }
 
 function setupEventListeners() {
@@ -283,8 +348,10 @@ function setupEventListeners() {
     }, {passive: false});
 
     const handleTap = (e) => {
+        // UI操作中は反応しないようにターゲットチェック
         if (loadedImages.length === 0 || gameOver) return;
         if (e.target !== canvas && e.target.tagName !== 'HTML') return;
+        
         updateDropPosition(e);
         dropBox();
         if (e.cancelable) e.preventDefault();
@@ -296,7 +363,43 @@ function setupEventListeners() {
     window.addEventListener('resize', () => location.reload());
 }
 
-// ▼ ステージ作成
+function toggleUI() {
+    const ui = document.getElementById('ui');
+    const btn = document.getElementById('toggleBtn');
+    ui.classList.toggle('minimized');
+    if (ui.classList.contains('minimized')) {
+        btn.innerText = '▼ メニュー';
+    } else {
+        btn.innerText = '▲ 閉じる';
+    }
+}
+
+// ▼ 調整機能用スクリプト
+function nudgeX(amount) {
+    if (gameOver) return;
+    dropX += amount;
+    dropX = Math.max(10, Math.min(gameWidth - 10, dropX));
+}
+
+function rotateAngle(delta) {
+    let newAngle = currentAngle + delta;
+    if (newAngle > 180) newAngle -= 360;
+    if (newAngle < -180) newAngle += 360;
+    setAngle(newAngle);
+}
+
+function setAngle(val) {
+    currentAngle = val;
+    document.getElementById("angleSlider").value = currentAngle;
+    document.getElementById("angleVal").innerText = currentAngle;
+}
+
+document.getElementById("angleSlider").addEventListener("input", function() {
+    currentAngle = parseInt(this.value);
+    document.getElementById("angleVal").innerText = currentAngle;
+});
+// ▲ ここまで
+
 function createStage(stage) {
     Composite.clear(world, false);
     const w = gameWidth;
@@ -304,11 +407,9 @@ function createStage(stage) {
     const wallOpts = { isStatic: true, render: { fillStyle: '#666' }, friction: 1.0, frictionStatic: 10 };
 
     if (stage === 1) {
-        // 1. 台座
         Composite.add(world, Bodies.rectangle(w/2, h - 150, w * 0.7, 30, { ...wallOpts, chamfer: { radius: 5 } }));
     }
     else if (stage === 2) {
-        // 2. アーチ
         const parts = [];
         const segmentCount = 12;
         const archWidth = w * 0.8;
@@ -327,15 +428,14 @@ function createStage(stage) {
         Composite.add(world, parts);
     }
     else if (stage === 3) {
-        // 3. 波と段差
         const parts = [];
         const startX = w * 0.05;
         const baseY = h - 100;
         for(let i = 0; i < 6; i++) {
-             const x = startX + i * 50;
-             const y = baseY - Math.sin(i * 0.8) * 30;
-             const angle = Math.cos(i * 0.8) * 0.3;
-             parts.push(Bodies.rectangle(x, y, 55, 30, { ...wallOpts, angle: angle }));
+            const x = startX + i * 50;
+            const y = baseY - Math.sin(i * 0.8) * 30;
+            const angle = Math.cos(i * 0.8) * 0.3;
+            parts.push(Bodies.rectangle(x, y, 55, 30, { ...wallOpts, angle: angle }));
         }
         const stepX = startX + 6 * 50 + 20;
         parts.push(Bodies.rectangle(stepX, baseY + 50, 120, 30, wallOpts));
@@ -343,10 +443,9 @@ function createStage(stage) {
         Composite.add(world, parts);
     }
     else if (stage === 4) {
-        // 4. シーソー (改良: 長さを550に変更)
         const pivotX = w / 2;
         const pivotY = h - 200;
-        const plankW = 550; // 長くした
+        const plankW = 550;
 
         const plank = Bodies.rectangle(pivotX, pivotY, plankW, 20, { 
             density: 0.005,
@@ -362,46 +461,41 @@ function createStage(stage) {
             length: 0
         });
         
-        // ストッパーも広く
         const stopper = Bodies.rectangle(pivotX, pivotY + 50, 200, 20, { isStatic: true, render: { visible: false }});
 
         Composite.add(world, [plank, pivotConstraint, stopper]);
     }
     else if (stage === 5) {
-        // 5. 双璧
         Composite.add(world, [
             Bodies.rectangle(w * 0.3, h - 50, 60, 400, wallOpts),
             Bodies.rectangle(w * 0.7, h - 50, 60, 400, wallOpts)
         ]);
     }
     else if (stage === 6) {
-        // 6. 空中ブランコ (改良: ダイヤ廃止)
-        // 空中に板を吊るす
         const swingX = w / 2;
         const swingY = h - 200;
         const swingW = 300;
         
         const board = Bodies.rectangle(swingX, swingY, swingW, 20, {
             friction: 0.8,
-            density: 0.01, // 少し重くして安定させる
+            density: 0.01,
             render: { fillStyle: '#e91e63' },
-            collisionFilter: { group: -1 } // 鎖と衝突しないように
+            collisionFilter: { group: -1 }
         });
 
-        // 2本の鎖で吊るす
         const chainLeft = Constraint.create({
-            pointA: { x: swingX - 100, y: swingY - 200 }, // 天井の点
+            pointA: { x: swingX - 100, y: swingY - 200 },
             bodyB: board,
-            pointB: { x: -100, y: 0 }, // 板の左側
-            stiffness: 0.1, // 少し伸び縮みする（揺れる）
+            pointB: { x: -100, y: 0 },
+            stiffness: 0.1,
             length: 200,
             render: { strokeStyle: '#aaa', lineWidth: 2 }
         });
 
         const chainRight = Constraint.create({
-            pointA: { x: swingX + 100, y: swingY - 200 }, // 天井の点
+            pointA: { x: swingX + 100, y: swingY - 200 },
             bodyB: board,
-            pointB: { x: 100, y: 0 }, // 板の右側
+            pointB: { x: 100, y: 0 },
             stiffness: 0.1,
             length: 200,
             render: { strokeStyle: '#aaa', lineWidth: 2 }
@@ -425,7 +519,6 @@ document.getElementById("sizeSlider").addEventListener("input", function() {
     document.getElementById("sizeVal").innerText = userScale.toFixed(1);
 });
 
-// ▼ 画像管理システム ▼
 document.getElementById("imageLoader").addEventListener("change", function(e) {
     if (e.target.files.length === 0) return;
     const file = e.target.files[0];
@@ -441,10 +534,9 @@ document.getElementById("imageLoader").addEventListener("change", function(e) {
     e.target.value = '';
 });
 
-// キャラリスト更新関数
 function updateImageList() {
     const listEl = document.getElementById("imageList");
-    listEl.innerHTML = ""; // クリア
+    listEl.innerHTML = "";
 
     if (loadedImages.length === 0) {
         listEl.innerHTML = '<span style="font-size:12px; color:#999; margin:0 10px;">画像がありません</span>';
@@ -474,15 +566,12 @@ function updateImageList() {
 function deleteImage(index) {
     loadedImages.splice(index, 1);
     updateImageList();
-    
-    // 次の画像が削除されたものだったらリセット
     nextImageObj = null;
     if (loadedImages.length > 0) {
         nextImageObj = getRandomImage();
     }
 }
 
-// ▼ 手書きトリミング ▼
 function showCropScreen() {
     const screen = document.getElementById('cropScreen');
     const container = document.getElementById('cropContainer');
@@ -614,7 +703,7 @@ function confirmFreehandCrop() {
         height: h
     };
     loadedImages.push(croppedData);
-    updateImageList(); // リスト更新
+    updateImageList();
     
     if (!nextImageObj) nextImageObj = croppedData;
 
@@ -633,7 +722,6 @@ function getRandomImage() {
 }
 
 function dropBox() {
-    // リストが空なら落とさない
     if (!nextImageObj && loadedImages.length > 0) {
         nextImageObj = getRandomImage();
     }
@@ -649,6 +737,7 @@ function dropBox() {
         frictionStatic: 1.0,
         density: 0.005,
         slop: 0.05,
+        angle: currentAngle * Math.PI / 180, // ▼ 修正: 回転を適用
         render: {
             sprite: {
                 texture: nextImageObj.src,
@@ -674,7 +763,7 @@ function checkGameOver() {
                 endGame();
             }
             if (box.position.y > gameHeight / 2 && (box.position.x < -100 || box.position.x > gameWidth + 100)) {
-               endGame();
+                endGame();
             }
         }
     });
@@ -696,6 +785,9 @@ function restartGame() {
     gameOver = false;
     document.getElementById("score").innerText = "スコア: 0";
     
+    // 回転リセット (お好みで削除可能)
+    setAngle(0);
+
     createStage(currentStage);
     Runner.run(runner, engine);
     
@@ -717,7 +809,12 @@ function drawPreview() {
     
     ctx.save();
     ctx.globalAlpha = 0.6;
-    ctx.drawImage(img, dropX - w/2, 50 - h/2, w, h);
+    
+    // ▼ 修正: 回転を考慮して描画
+    ctx.translate(dropX, 50);
+    ctx.rotate(currentAngle * Math.PI / 180);
+    ctx.drawImage(img, -w/2, -h/2, w, h);
+    ctx.restore();
     
     ctx.beginPath();
     ctx.setLineDash([5, 5]);
@@ -726,7 +823,6 @@ function drawPreview() {
     ctx.strokeStyle = "rgba(255, 50, 50, 0.5)";
     ctx.lineWidth = 2;
     ctx.stroke();
-    ctx.restore();
 }
 
 window.onload = initGame;
