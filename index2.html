@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tower Game Final v4</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+
+<style>
+    body {
+        margin: 0;
+        background: linear-gradient(to bottom, #89CFF0, #ffffff);
+        font-family: sans-serif;
+        text-align: center;
+        overflow: hidden;
+        touch-action: none;
+        width: 100%;
+        height: 100vh;
+    }
+
+    #ui {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        right: 10px;
+        background: rgba(255, 255, 255, 0.95);
+        padding: 10px;
+        border-radius: 8px;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.2);
+        z-index: 10;
+        text-align: left;
+        box-sizing: border-box;
+        max-height: 45vh; /* UIの高さを制限 */
+        overflow-y: auto; /* UI自体もスクロール可に */
+    }
+
+    /* ▼ キャラ一覧のスタイル */
+    #imageList {
+        display: flex;
+        overflow-x: auto;
+        padding: 5px 0;
+        margin-top: 5px;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+        background: #f9f9f9;
+        white-space: nowrap;
+        min-height: 60px;
+        align-items: center;
+    }
+    .char-thumb {
+        position: relative;
+        display: inline-block;
+        margin: 0 5px;
+        border: 1px solid #ccc;
+        background: white;
+        padding: 2px;
+        border-radius: 4px;
+    }
+    .char-thumb img {
+        height: 40px;
+        width: auto;
+        display: block;
+    }
+    .delete-btn {
+        position: absolute;
+        top: -8px;
+        right: -8px;
+        width: 18px;
+        height: 18px;
+        background: red;
+        color: white;
+        border-radius: 50%;
+        text-align: center;
+        line-height: 16px;
+        font-size: 12px;
+        font-weight: bold;
+        cursor: pointer;
+        border: 1px solid white;
+    }
+    /* ▲ キャラ一覧ここまで */
+
+    canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+        touch-action: none;
+    }
+
+    /* オーバーレイ画面 */
+    .overlay-screen {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.85);
+        color: white;
+        display: none;
+        justify-content: center;
+        align-items: center;
+        flex-direction: column;
+        z-index: 30;
+        padding: 20px;
+        box-sizing: border-box;
+    }
+
+    #gameOverScreen { z-index: 40; }
+
+    /* トリミング画面 */
+    #cropContainer {
+        position: relative;
+        max-width: 95%;
+        max-height: 55%; /* 画面内に収まるように調整 */
+        border: 2px solid #fff;
+        touch-action: none; 
+        overflow: hidden;
+        margin: 10px 0;
+    }
+    #cropCanvas {
+        display: block;
+        cursor: crosshair;
+        touch-action: none;
+        background-color: #333;
+    }
+
+    button {
+        padding: 8px 12px;
+        margin: 3px;
+        cursor: pointer;
+        font-size: 14px;
+        border: none;
+        border-radius: 5px;
+        background-color: #4CAF50;
+        color: white;
+    }
+    button.secondary { background-color: #f44336; }
+    
+    .stage-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 5px;
+        margin-top: 10px;
+    }
+    .stage-grid button {
+        margin: 0;
+        font-size: 12px;
+        padding: 8px 2px;
+        background-color: #2196F3;
+    }
+    .stage-grid button.active { background-color: #0b7dda; font-weight: bold; border: 2px solid #004ba0; }
+
+    label { font-size: 14px; display: block; margin-top: 8px; font-weight: bold;}
+    input[type="range"] { width: 100%; margin: 5px 0; }
+    .instruction { font-size: 12px; color: #555; text-align: center; margin-bottom: 5px; }
+    hr { margin: 8px 0; border: none; border-top: 1px solid #ddd; }
+</style>
+</head>
+<body>
+
+<div id="ui">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+        <div id="score" style="font-weight:bold; font-size:18px;">スコア: 0</div>
+        <div class="instruction">タップで落下</div>
+    </div>
+    <hr>
+    
+    <label>1. 画像を追加 (手書き)</label>
+    <input type="file" id="imageLoader" accept="image/*">
+    
+    <div id="imageList">
+        <span style="font-size:12px; color:#999; margin:0 10px;">画像がありません</span>
+    </div>
+    
+    <label>2. サイズ: <span id="sizeVal">1.0</span>倍</label>
+    <input type="range" min="0.1" max="2.0" step="0.1" value="1.0" id="sizeSlider">
+
+    <hr>
+    <label style="text-align:center;">ステージ選択</label>
+    <div class="stage-grid">
+        <button onclick="selectStage(1)" id="btnStage1" class="active">1.台座</button>
+        <button onclick="selectStage(2)" id="btnStage2">2.アーチ</button>
+        <button onclick="selectStage(3)" id="btnStage3">3.波段差</button>
+        <button onclick="selectStage(4)" id="btnStage4">4.シーソー</button>
+        <button onclick="selectStage(5)" id="btnStage5">5.双璧</button>
+        <button onclick="selectStage(6)" id="btnStage6">6.ブランコ</button>
+    </div>
+</div>
+
+<div id="cropScreen" class="overlay-screen">
+    <p style="margin-bottom: 5px; font-size:14px;">一筆書きで囲んでください</p>
+    <div id="cropContainer">
+        <canvas id="cropCanvas"></canvas>
+    </div>
+    <div style="margin-top: 10px;">
+        <button onclick="confirmFreehandCrop()">切り抜く</button>
+        <button class="secondary" onclick="resetCrop()">書き直す</button>
+        <button class="secondary" onclick="cancelCrop()">キャンセル</button>
+    </div>
+</div>
+
+<div id="gameOverScreen" class="overlay-screen">
+    <div id="finalScore" style="font-size: 28px; margin-bottom: 20px; font-weight: bold;"></div>
+    <button onclick="restartGame()" style="font-size: 20px; padding: 12px 24px;">もう一度やる</button>
+</div>
+
+<script>
+const { Engine, Render, Runner, Bodies, Composite, Events, Constraint, Vector } = Matter;
+
+let engine, world, render, runner;
+let boxes = [];
+let score = 0;
+let currentStage = 1;
+let loadedImages = []; 
+let nextImageObj = null;
+let gameOver = false;
+let gameWidth, gameHeight;
+let dropX = window.innerWidth / 2; 
+
+const SCALE_BASE = 0.6;
+let userScale = 1.0;
+
+// 手書きトリミング用変数
+let cropImage = null;
+let cropCanvas, cropCtx;
+let isDrawing = false;
+let cropPoints = []; 
+let cropScale = 1; 
+
+function initGame() {
+    gameWidth = window.innerWidth;
+    gameHeight = window.innerHeight;
+    dropX = gameWidth / 2;
+
+    engine = Engine.create();
+    world = engine.world;
+    engine.gravity.y = 0.5;
+
+    render = Render.create({
+        element: document.body,
+        engine: engine,
+        options: {
+            width: gameWidth,
+            height: gameHeight,
+            wireframes: false,
+            background: "transparent",
+            pixelRatio: window.devicePixelRatio
+        }
+    });
+
+    Render.run(render);
+    runner = Runner.create();
+    Runner.run(runner, engine);
+
+    createStage(currentStage);
+    setupEventListeners();
+
+    Events.on(engine, "afterUpdate", checkGameOver);
+    Events.on(render, "afterRender", drawPreview);
+
+    cropCanvas = document.getElementById('cropCanvas');
+    cropCtx = cropCanvas.getContext('2d');
+    setupFreehandCropEvents();
+    
+    updateImageList(); // 初期表示更新
+}
+
+function setupEventListeners() {
+    const canvas = render.canvas;
+    
+    const updateDropPosition = (e) => {
+        if (gameOver) return;
+        if (e.target !== canvas) return;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const rect = canvas.getBoundingClientRect();
+        dropX = clientX - rect.left;
+        dropX = Math.max(10, Math.min(gameWidth - 10, dropX));
+    };
+
+    canvas.addEventListener("mousemove", updateDropPosition);
+    canvas.addEventListener("touchmove", (e) => {
+        updateDropPosition(e);
+        if (e.target === canvas && e.cancelable) e.preventDefault(); 
+    }, {passive: false});
+
+    const handleTap = (e) => {
+        if (loadedImages.length === 0 || gameOver) return;
+        if (e.target !== canvas && e.target.tagName !== 'HTML') return;
+        updateDropPosition(e);
+        dropBox();
+        if (e.cancelable) e.preventDefault();
+    };
+    
+    canvas.addEventListener("mousedown", handleTap);
+    canvas.addEventListener("touchstart", handleTap, {passive: false});
+
+    window.addEventListener('resize', () => location.reload());
+}
+
+// ▼ ステージ作成
+function createStage(stage) {
+    Composite.clear(world, false);
+    const w = gameWidth;
+    const h = gameHeight;
+    const wallOpts = { isStatic: true, render: { fillStyle: '#666' }, friction: 1.0, frictionStatic: 10 };
+
+    if (stage === 1) {
+        // 1. 台座
+        Composite.add(world, Bodies.rectangle(w/2, h - 150, w * 0.7, 30, { ...wallOpts, chamfer: { radius: 5 } }));
+    }
+    else if (stage === 2) {
+        // 2. アーチ
+        const parts = [];
+        const segmentCount = 12;
+        const archWidth = w * 0.8;
+        const segmentWidth = archWidth / segmentCount;
+        const centerY = h - 120;
+        const archHeight = 80;
+
+        for (let i = 0; i < segmentCount; i++) {
+            const t = i / (segmentCount - 1);
+            const x = (w - archWidth) / 2 + segmentWidth * i + segmentWidth/2;
+            const heightOffset = archHeight * (1 - 4 * Math.pow(t - 0.5, 2));
+            const y = centerY - heightOffset;
+            const angle = Math.atan(4 * archHeight * (2 * t - 1) / archWidth);
+            parts.push(Bodies.rectangle(x, y, segmentWidth + 2, 30, { ...wallOpts, angle: angle }));
+        }
+        Composite.add(world, parts);
+    }
+    else if (stage === 3) {
+        // 3. 波と段差
+        const parts = [];
+        const startX = w * 0.05;
+        const baseY = h - 100;
+        for(let i = 0; i < 6; i++) {
+             const x = startX + i * 50;
+             const y = baseY - Math.sin(i * 0.8) * 30;
+             const angle = Math.cos(i * 0.8) * 0.3;
+             parts.push(Bodies.rectangle(x, y, 55, 30, { ...wallOpts, angle: angle }));
+        }
+        const stepX = startX + 6 * 50 + 20;
+        parts.push(Bodies.rectangle(stepX, baseY + 50, 120, 30, wallOpts));
+        parts.push(Bodies.rectangle(stepX + 100, baseY, 80, 30, {...wallOpts, angle: -0.2}));
+        Composite.add(world, parts);
+    }
+    else if (stage === 4) {
+        // 4. シーソー (改良: 長さを550に変更)
+        const pivotX = w / 2;
+        const pivotY = h - 200;
+        const plankW = 550; // 長くした
+
+        const plank = Bodies.rectangle(pivotX, pivotY, plankW, 20, { 
+            density: 0.005,
+            friction: 1.0,
+            render: { fillStyle: '#8B4513' }
+        });
+        
+        const pivotConstraint = Constraint.create({
+            pointA: { x: pivotX, y: pivotY },
+            bodyB: plank,
+            pointB: { x: 0, y: 0 },
+            stiffness: 1,
+            length: 0
+        });
+        
+        // ストッパーも広く
+        const stopper = Bodies.rectangle(pivotX, pivotY + 50, 200, 20, { isStatic: true, render: { visible: false }});
+
+        Composite.add(world, [plank, pivotConstraint, stopper]);
+    }
+    else if (stage === 5) {
+        // 5. 双璧
+        Composite.add(world, [
+            Bodies.rectangle(w * 0.3, h - 50, 60, 400, wallOpts),
+            Bodies.rectangle(w * 0.7, h - 50, 60, 400, wallOpts)
+        ]);
+    }
+    else if (stage === 6) {
+        // 6. 空中ブランコ (改良: ダイヤ廃止)
+        // 空中に板を吊るす
+        const swingX = w / 2;
+        const swingY = h - 200;
+        const swingW = 300;
+        
+        const board = Bodies.rectangle(swingX, swingY, swingW, 20, {
+            friction: 0.8,
+            density: 0.01, // 少し重くして安定させる
+            render: { fillStyle: '#e91e63' },
+            collisionFilter: { group: -1 } // 鎖と衝突しないように
+        });
+
+        // 2本の鎖で吊るす
+        const chainLeft = Constraint.create({
+            pointA: { x: swingX - 100, y: swingY - 200 }, // 天井の点
+            bodyB: board,
+            pointB: { x: -100, y: 0 }, // 板の左側
+            stiffness: 0.1, // 少し伸び縮みする（揺れる）
+            length: 200,
+            render: { strokeStyle: '#aaa', lineWidth: 2 }
+        });
+
+        const chainRight = Constraint.create({
+            pointA: { x: swingX + 100, y: swingY - 200 }, // 天井の点
+            bodyB: board,
+            pointB: { x: 100, y: 0 }, // 板の右側
+            stiffness: 0.1,
+            length: 200,
+            render: { strokeStyle: '#aaa', lineWidth: 2 }
+        });
+
+        Composite.add(world, [board, chainLeft, chainRight]);
+    }
+    
+    document.querySelectorAll('.stage-grid button').forEach((btn, idx) => {
+        btn.classList.toggle('active', idx + 1 === stage);
+    });
+}
+
+function selectStage(num) {
+    currentStage = num;
+    restartGame();
+}
+
+document.getElementById("sizeSlider").addEventListener("input", function() {
+    userScale = parseFloat(this.value);
+    document.getElementById("sizeVal").innerText = userScale.toFixed(1);
+});
+
+// ▼ 画像管理システム ▼
+document.getElementById("imageLoader").addEventListener("change", function(e) {
+    if (e.target.files.length === 0) return;
+    const file = e.target.files[0];
+    const reader = new FileReader();
+    reader.onload = function(event) {
+        cropImage = new Image();
+        cropImage.onload = function() {
+            showCropScreen();
+        };
+        cropImage.src = event.target.result;
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+});
+
+// キャラリスト更新関数
+function updateImageList() {
+    const listEl = document.getElementById("imageList");
+    listEl.innerHTML = ""; // クリア
+
+    if (loadedImages.length === 0) {
+        listEl.innerHTML = '<span style="font-size:12px; color:#999; margin:0 10px;">画像がありません</span>';
+        return;
+    }
+
+    loadedImages.forEach((imgData, index) => {
+        const div = document.createElement("div");
+        div.className = "char-thumb";
+        
+        const img = document.createElement("img");
+        img.src = imgData.src;
+        div.appendChild(img);
+
+        const delBtn = document.createElement("div");
+        delBtn.className = "delete-btn";
+        delBtn.innerText = "×";
+        delBtn.onclick = function() {
+            deleteImage(index);
+        };
+        div.appendChild(delBtn);
+
+        listEl.appendChild(div);
+    });
+}
+
+function deleteImage(index) {
+    loadedImages.splice(index, 1);
+    updateImageList();
+    
+    // 次の画像が削除されたものだったらリセット
+    nextImageObj = null;
+    if (loadedImages.length > 0) {
+        nextImageObj = getRandomImage();
+    }
+}
+
+// ▼ 手書きトリミング ▼
+function showCropScreen() {
+    const screen = document.getElementById('cropScreen');
+    const container = document.getElementById('cropContainer');
+    screen.style.display = 'flex';
+
+    const maxWidth = container.clientWidth;
+    const maxHeight = container.clientHeight;
+    cropScale = Math.min(maxWidth / cropImage.width, maxHeight / cropImage.height, 1.0);
+
+    cropCanvas.width = cropImage.width * cropScale;
+    cropCanvas.height = cropImage.height * cropScale;
+
+    resetCrop();
+}
+
+function resetCrop() {
+    cropPoints = [];
+    cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+    cropCtx.drawImage(cropImage, 0, 0, cropCanvas.width, cropCanvas.height);
+    cropCtx.fillStyle = "rgba(0,0,0,0.3)";
+    cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+}
+
+function setupFreehandCropEvents() {
+    const getPos = (e) => {
+        const rect = cropCanvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+    };
+
+    const startDraw = (e) => {
+        isDrawing = true;
+        cropPoints = [getPos(e)];
+        drawPath();
+        if(e.cancelable) e.preventDefault();
+    };
+
+    const moveDraw = (e) => {
+        if (!isDrawing) return;
+        cropPoints.push(getPos(e));
+        drawPath();
+        if(e.cancelable) e.preventDefault();
+    };
+
+    const endDraw = (e) => {
+        isDrawing = false;
+        drawPath(true);
+        if(e.cancelable) e.preventDefault();
+    };
+
+    cropCanvas.addEventListener('mousedown', startDraw);
+    cropCanvas.addEventListener('mousemove', moveDraw);
+    cropCanvas.addEventListener('mouseup', endDraw);
+    
+    cropCanvas.addEventListener('touchstart', startDraw, {passive:false});
+    cropCanvas.addEventListener('touchmove', moveDraw, {passive:false});
+    cropCanvas.addEventListener('touchend', endDraw, {passive:false});
+}
+
+function drawPath(close = false) {
+    cropCtx.clearRect(0, 0, cropCanvas.width, cropCanvas.height);
+    cropCtx.drawImage(cropImage, 0, 0, cropCanvas.width, cropCanvas.height);
+    cropCtx.fillStyle = "rgba(0,0,0,0.3)";
+    cropCtx.fillRect(0, 0, cropCanvas.width, cropCanvas.height);
+
+    if (cropPoints.length < 1) return;
+
+    cropCtx.save();
+    cropCtx.beginPath();
+    cropCtx.moveTo(cropPoints[0].x, cropPoints[0].y);
+    for (let i = 1; i < cropPoints.length; i++) {
+        cropCtx.lineTo(cropPoints[i].x, cropPoints[i].y);
+    }
+    if (close) {
+        cropCtx.closePath();
+    }
+    
+    cropCtx.globalCompositeOperation = 'destination-out';
+    cropCtx.fillStyle = 'black';
+    cropCtx.fill();
+    
+    cropCtx.globalCompositeOperation = 'source-over';
+    cropCtx.strokeStyle = 'red';
+    cropCtx.lineWidth = 3;
+    cropCtx.stroke();
+    cropCtx.restore();
+}
+
+function confirmFreehandCrop() {
+    if (cropPoints.length < 3) {
+        alert("範囲を囲んでください");
+        return;
+    }
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    const scaledPoints = cropPoints.map(p => ({ x: p.x / cropScale, y: p.y / cropScale }));
+
+    scaledPoints.forEach(p => {
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+    });
+
+    const w = maxX - minX;
+    const h = maxY - minY;
+
+    if (w < 1 || h < 1) return;
+
+    const tempCanvas = document.createElement('canvas');
+    tempCanvas.width = w;
+    tempCanvas.height = h;
+    const tCtx = tempCanvas.getContext('2d');
+
+    tCtx.beginPath();
+    tCtx.moveTo(scaledPoints[0].x - minX, scaledPoints[0].y - minY);
+    for (let i = 1; i < scaledPoints.length; i++) {
+        tCtx.lineTo(scaledPoints[i].x - minX, scaledPoints[i].y - minY);
+    }
+    tCtx.closePath();
+    tCtx.clip();
+
+    tCtx.drawImage(cropImage, -minX, -minY);
+
+    const croppedData = {
+        src: tempCanvas.toDataURL(),
+        width: w,
+        height: h
+    };
+    loadedImages.push(croppedData);
+    updateImageList(); // リスト更新
+    
+    if (!nextImageObj) nextImageObj = croppedData;
+
+    cancelCrop();
+}
+
+function cancelCrop() {
+    document.getElementById('cropScreen').style.display = 'none';
+    cropImage = null;
+    cropPoints = [];
+}
+
+function getRandomImage() {
+    if (loadedImages.length === 0) return null;
+    return loadedImages[Math.floor(Math.random() * loadedImages.length)];
+}
+
+function dropBox() {
+    // リストが空なら落とさない
+    if (!nextImageObj && loadedImages.length > 0) {
+        nextImageObj = getRandomImage();
+    }
+    if(!nextImageObj) return;
+
+    const scale = SCALE_BASE * userScale;
+    const finalWidth = nextImageObj.width * scale;
+    const finalHeight = nextImageObj.height * scale;
+
+    let box = Bodies.rectangle(dropX, 50, finalWidth, finalHeight, {
+        restitution: 0.1, 
+        friction: 0.8,     
+        frictionStatic: 1.0,
+        density: 0.005,
+        slop: 0.05,
+        render: {
+            sprite: {
+                texture: nextImageObj.src,
+                xScale: scale,
+                yScale: scale
+            }
+        }
+    });
+
+    boxes.push(box);
+    Composite.add(world, box);
+
+    score++;
+    document.getElementById("score").innerText = "スコア: " + score;
+
+    nextImageObj = getRandomImage();
+}
+
+function checkGameOver() {
+    boxes.forEach(box => {
+        if (!gameOver) {
+            if (box.position.y > gameHeight + 100) { 
+                endGame();
+            }
+            if (box.position.y > gameHeight / 2 && (box.position.x < -100 || box.position.x > gameWidth + 100)) {
+               endGame();
+            }
+        }
+    });
+}
+
+function endGame() {
+    gameOver = true;
+    Runner.stop(runner);
+    document.getElementById("finalScore").innerText = 
+        "ゲームオーバー！\n\n積んだ数: " + (score > 0 ? score - 1 : 0);
+    document.getElementById("gameOverScreen").style.display = "flex";
+}
+
+function restartGame() {
+    document.getElementById("gameOverScreen").style.display = "none";
+    Composite.clear(world, false);
+    boxes = [];
+    score = 0;
+    gameOver = false;
+    document.getElementById("score").innerText = "スコア: 0";
+    
+    createStage(currentStage);
+    Runner.run(runner, engine);
+    
+    if(loadedImages.length > 0) nextImageObj = getRandomImage();
+    dropX = gameWidth / 2;
+}
+
+function drawPreview() {
+    if (!nextImageObj && loadedImages.length > 0) nextImageObj = getRandomImage();
+    if (!nextImageObj || gameOver) return;
+    
+    const ctx = render.context;
+    const scale = SCALE_BASE * userScale;
+    const w = nextImageObj.width * scale;
+    const h = nextImageObj.height * scale;
+    
+    const img = new Image();
+    img.src = nextImageObj.src;
+    
+    ctx.save();
+    ctx.globalAlpha = 0.6;
+    ctx.drawImage(img, dropX - w/2, 50 - h/2, w, h);
+    
+    ctx.beginPath();
+    ctx.setLineDash([5, 5]);
+    ctx.moveTo(dropX, 50 + h/2);
+    ctx.lineTo(dropX, gameHeight);
+    ctx.strokeStyle = "rgba(255, 50, 50, 0.5)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
+}
+
+window.onload = initGame;
+</script>
+
+</body>
+</html>
